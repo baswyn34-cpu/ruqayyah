@@ -3,79 +3,138 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#111827" />
-  <title>رقية — Ruqayyah</title>
+  <title>رقية</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
-    body { font-family: system-ui, sans-serif; margin: 0; padding: 20px; background: #0f172a; color: #f8fafc; }
-    .card { background: #1e293b; border-radius: 12px; padding: 16px; margin-bottom: 12px; }
-    input, button { padding: 10px 14px; border-radius: 8px; border: none; font-size: 15px; }
-    input { width: 100%; box-sizing: border-box; margin-bottom: 10px; background: #334155; color: #fff; }
-    button { background: #22c55e; color: #052e16; font-weight: bold; cursor: pointer; }
-    .row { display: flex; gap: 8px; flex-wrap: wrap; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+      max-width: 600px;
+      margin: 0 auto;
+      padding: 20px;
+    }
+    h1 { text-align: center; color: #38bdf8; }
+    .card {
+      background: #1e293b;
+      padding: 16px;
+      border-radius: 12px;
+      margin-bottom: 16px;
+    }
+    input, button {
+      width: 100%;
+      padding: 12px;
+      border-radius: 8px;
+      border: none;
+      font-size: 16px;
+      box-sizing: border-box;
+      margin-top: 8px;
+    }
+    input {
+      background: #0f172a;
+      color: #fff;
+      border: 1px solid #334155;
+    }
+    button {
+      background: #38bdf8;
+      color: #0f172a;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    button.secondary {
+      background: #334155;
+      color: #f8fafc;
+    }
+    .status {
+      font-size: 14px;
+      margin-top: 10px;
+      padding: 8px;
+      border-radius: 6px;
+      background: #0f172a;
+      color: #94a3b8;
+      word-break: break-word;
+    }
+    .error { color: #f87171; }
+    .ok { color: #4ade80; }
+    .item {
+      padding: 10px;
+      border-bottom: 1px solid #334155;
+    }
+    .item:last-child { border-bottom: none; }
   </style>
 </head>
 <body>
-  <h2>رقية (Ruqayyah)</h2>
+  <h1>رقية</h1>
 
   <div class="card">
-    <input id="title" placeholder="عنوان الإضافة أو العنصر..." />
-    <div class="row">
-      <button onclick="addListing()">إضافة</button>
-      <button onclick="loadListings()" style="background:#38bdf8;color:#082f49;">تحديث</button>
-    </div>
+    <input id="titleInput" type="text" placeholder="اكتبي عنوان العنصر أو الإعلان..." />
+    <button id="addBtn">إضافة</button>
+    <button id="refreshBtn" class="secondary">تحديث القائمة</button>
+    <div id="status" class="status">جاري التحميل...</div>
   </div>
 
-  <div id="list"></div>
+  <div class="card" id="list">لا توجد عناصر بعد.</div>
 
   <script>
+    // ضعي مفتاح anon public هنا (الذي يبدأ بـ eyJ...)
     const SUPABASE_URL = "https://fxkgylnwnhreruoovaghl.supabase.co";
-        const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZ4a2d5bG53bmhyZXJ1b3ZhZ2hsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNDcwMTUsImV4cCI6MjExMzYyMzAxNX0.HUZ6-ZD9Yi3ygBP2pU7-ZWg2rr5V1V__D6eZjwLudnA";
+    const SUPABASE_KEY = "ضع_مفتاح_ANON_PUBLIC_هنا";
 
-    async function loadListings() {
-      const res = await fetch(`${SUPABASE_URL}/rest/v1/listings?select=*&order=id.desc`, {
-        headers: {
-          apikey: SUPABASE_ANON_KEY,
-          Authorization: `Bearer ${SUPABASE_ANON_KEY}`
-        }
-      });
-      const data = await res.json();
-      const el = document.getElementById("list");
-      if (!Array.isArray(data)) {
-        el.innerHTML = `<div class="card">تحققي من مفتاح Supabase Anon Key في الكود.</div>`;
+    const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    const listEl = document.getElementById("list");
+    const statusEl = document.getElementById("status");
+    const titleInput = document.getElementById("titleInput");
+
+    function setStatus(msg, type = "") {
+      statusEl.textContent = msg;
+      statusEl.className = "status " + type;
+    }
+
+    async function loadItems() {
+      setStatus("جاري جلب البيانات...");
+      const { data, error } = await db
+        .from("listings")
+        .select("*")
+        .order("id", { ascending: false });
+
+      if (error) {
+        setStatus("خطأ في الجلب: " + error.message, "error");
         return;
       }
-      el.innerHTML = data.map(item => `
-        <div class="card">
-          <strong>${item.title ?? "بدون عنوان"}</strong>
-        </div>
-      `).join("") || `<div class="card">لا توجد عناصر بعد.</div>`;
+
+      if (!data || data.length === 0) {
+        listEl.innerHTML = "الجدول فارغ حالياً.";
+        setStatus("تم الاتصال بنجاح (لا توجد بيانات).", "ok");
+        return;
+      }
+
+      listEl.innerHTML = data
+        .map(row => `<div class="item">${row.title ?? row.name ?? JSON.stringify(row)}</div>`)
+        .join("");
+
+      setStatus("تم تحديث القائمة (" + data.length + " عنصر).", "ok");
     }
 
-    async function addListing() {
-      const input = document.getElementById("title");
-      const title = input.value.trim();
-      if (!title) return;
-      await fetch(`${SUPABASE_URL}/rest/v1/listings`, {
-        method: "POST",
-        headers: {
-          apikey: SUPABASE_ANON_KEY,
-          Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
-          "Content-Type": "application/json",
-          Prefer: "return=representation"
-        },
-        body: JSON.stringify({ title })
-      });
-      input.value = "";
-      loadListings();
-    }
+    async function addItem() {
+      const title = titleInput.value.trim();
+      if (!title) {
+        setStatus("اكتبي عنواناً أولاً.", "error");
+        return;
+      }
 
-    if ("serviceWorker" in navigator) {
-      const swCode = `self.addEventListener("fetch", () => {});`;
-      const swUrl = URL.createObjectURL(new Blob([swCode], { type: "text/javascript" }));
-      navigator.serviceWorker.register(swUrl).catch(() => {});
-    }
+      setStatus("جاري الإضافة...");
+      const { error } = await db.from("listings").insert([{ title }]);
 
-    loadListings();
-  </script>
+      if (error) {
+        setStatus("خطأ في الإضافة: " + error.message, "error");
+        return;
+      }
+
+      titleInput.value = "";
+      setStatus("تمت الإضافة بنجاح!", "ok");
+      await loadItems();
+    document.getElementById("addBtn").addEventListener("click", addItem);
+  document.getElementById("refreshBtn").addEventListener("click", loadItems);
+    loadItems();
 </body>
 </html>
